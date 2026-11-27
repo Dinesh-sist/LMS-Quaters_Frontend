@@ -1,6 +1,8 @@
 // AdminQuartersSearch.jsx
-// Search on the map: pick Quarter Type, Area Type and Quarter No, press Enter.
-// The map flies to the building and a pin marks it. No popup opens by itself.
+// Search on the map: pick Quarter Type, Area Type, Quarter No and/or Status, press Enter.
+// None of them is mandatory, but pick at least a Quarter Type or an Area Type.
+// Quarter No and Status work as a pair: picking one switches the other off.
+// The map flies to the building(s) and a pin marks each one. No popup opens by itself.
 // It does not touch the tiles. One small request runs only when Find is pressed.
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
@@ -13,6 +15,9 @@ import {
 } from "../../../api";
 
 const BUTTON_COLOR = "#1d4ed8";
+
+// The statuses in the Status dropdown
+const STATUS_LIST = ["Vacant", "Occupied", "Beyond Repair", "Damage", "Under Maintenance"];
 
 const boxStyle = {
   position: "absolute",
@@ -46,6 +51,21 @@ const selectStyle = {
 
 const byNumber = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
 
+// Google Maps style pin. One building = big pin, many buildings = smaller pins.
+const pinIcon = (many) => {
+  const w = many ? 24 : 36;
+  const h = many ? 32 : 48;
+  return L.divIcon({
+    className: "",
+    html: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 36 48" aria-hidden="true" style="filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))">
+        <path fill="#0f172a" stroke="#fff" stroke-width="1.5" d="M18 1C8.6 1 1 8.6 1 18c0 12.2 17 29 17 29s17-16.8 17-29C35 8.6 27.4 1 18 1Z"/>
+        <circle cx="18" cy="18" r="6.5" fill="#fff"/>
+      </svg>`,
+    iconSize: [w, h],
+    iconAnchor: [w / 2, h],
+  });
+};
+
 export default function AdminQuartersSearch() {
   const map = useMap();
   const boxRef = useRef(null);
@@ -58,6 +78,7 @@ export default function AdminQuartersSearch() {
   const [category, setCategory] = useState("");
   const [area, setArea] = useState("");
   const [qno, setQno] = useState("");
+  const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [found, setFound] = useState(null); // { label, buildings }
@@ -70,7 +91,7 @@ export default function AdminQuartersSearch() {
     L.DomEvent.disableScrollPropagation(el);
   }, []);
 
-  // When the card opens: load the first list (once) and focus the first dropdown
+  // When the card opens: load the lists (once) and focus the first dropdown
   useEffect(() => {
     if (!open) return;
     if (categories.length === 0) {
@@ -78,44 +99,50 @@ export default function AdminQuartersSearch() {
         .then((r) => setCategories(r.categories || []))
         .catch(() => setMsg("Could not load the list"));
     }
+    if (areas.length === 0 && !category) {
+      getQuarterAreas()
+        .then((r) => setAreas(r.areas || []))
+        .catch(() => setMsg("Could not load the list"));
+    }
     firstRef.current?.focus();
-  }, [open, categories.length]);
+  }, [open, categories.length, areas.length, category]);
 
   // A Google Maps style pin marks each found building.
   useEffect(() => {
     if (!found) return undefined;
     const group = L.layerGroup().addTo(map);
+    const many = found.buildings.length > 1;
     found.buildings.forEach((b) => {
       const center = [(b.minLat + b.maxLat) / 2, (b.minLon + b.maxLon) / 2];
       L.marker(center, {
         interactive: false, // clicks pass through, so the normal popup still works
         keyboard: false,
-        icon: L.divIcon({
-          className: "",
-          html: `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="48" viewBox="0 0 36 48" aria-hidden="true" style="filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))">
-              <path fill="#0f172a" stroke="#fff" stroke-width="1.5" d="M18 1C8.6 1 1 8.6 1 18c0 12.2 17 29 17 29s17-16.8 17-29C35 8.6 27.4 1 18 1Z"/>
-              <circle cx="18" cy="18" r="6.5" fill="#fff"/>
-            </svg>`,
-          iconSize: [36, 48],
-          iconAnchor: [18, 48],
-        }),
+        icon: pinIcon(many),
       }).addTo(group);
     });
     return () => group.remove();
   }, [found, map]);
 
+  // Quarter type changed: the area list follows it. Keep the area if it is still valid.
   const onCategory = (v) => {
     setCategory(v);
-    setArea("");
-    setQno("");
-    setAreas([]);
-    setNumbers([]);
     setMsg("");
-    if (v) {
-      getQuarterAreas(v)
-        .then((r) => setAreas(r.areas || []))
-        .catch(() => setMsg("Could not load the list"));
-    }
+    getQuarterAreas(v)
+      .then((r) => {
+        const list = r.areas || [];
+        setAreas(list);
+        if (area && !list.includes(area)) {
+          setArea("");
+          setQno("");
+          setNumbers([]);
+        } else if (area) {
+          setQno("");
+          getQuarterNumbers(area, v)
+            .then((n) => setNumbers((n.numbers || []).slice().sort(byNumber)))
+            .catch(() => setMsg("Could not load the list"));
+        }
+      })
+      .catch(() => setMsg("Could not load the list"));
   };
 
   const onArea = (v) => {
@@ -131,17 +158,17 @@ export default function AdminQuartersSearch() {
   };
 
   const doFind = async () => {
-    if (!category || !area || !qno) {
-      setMsg("Pick all three");
+    if (!category && !area) {
+      setMsg("Pick a Quarter type or an Area type");
       return;
     }
     setBusy(true);
     setMsg("");
     try {
-      const r = await getQuarterLocation(category, area, qno);
+      const r = await getQuarterLocation(category, area, qno, status);
       const list = r.buildings || [];
       if (list.length === 0) {
-        setMsg("Quarter not found");
+        setMsg("No buildings found");
         return;
       }
       const bounds = L.latLngBounds(
@@ -152,16 +179,18 @@ export default function AdminQuartersSearch() {
       );
       // Never closer than zoom 20 (the last saved tile level)
       map.flyToBounds(bounds, { maxZoom: 20, padding: [90, 90], duration: 1 });
-      setFound({ label: category + " \u00b7 " + area + " \u00b7 " + qno, buildings: list });
+      const parts = [category, area, qno, status].filter(Boolean);
+      const label = parts.join(" \u00b7 ") + (list.length > 1 ? " \u00b7 " + list.length + " buildings" : "");
+      setFound({ label, buildings: list });
       setOpen(false);
     } catch (err) {
-      setMsg(/not found/i.test(err?.message || "") ? "Quarter not found" : "Search failed. Try again.");
+      setMsg(/not found/i.test(err?.message || "") ? "No buildings found" : "Search failed. Try again.");
     } finally {
       setBusy(false);
     }
   };
 
-    // Fly back to the searched building (when the admin clicks the chip)
+  // Fly back to the searched building(s) (when the admin clicks the chip)
   const flyBack = () => {
     if (!found) return;
     const bounds = L.latLngBounds(
@@ -172,7 +201,7 @@ export default function AdminQuartersSearch() {
     );
     map.flyToBounds(bounds, { maxZoom: 20, padding: [90, 90], duration: 1 });
   };
-  
+
   const onKeyDown = (e) => {
     e.stopPropagation();
     if (!open) return;
@@ -188,7 +217,7 @@ export default function AdminQuartersSearch() {
     <>
       <div ref={boxRef} style={boxStyle} onKeyDown={onKeyDown}>
         {!open ? (
-                    <button
+          <button
             type="button"
             onClick={() => setOpen(true)}
             style={{
@@ -224,11 +253,10 @@ export default function AdminQuartersSearch() {
             </span>
             Search Quarter
           </button>
-
         ) : (
           <div style={{ ...whiteBox, width: 190, padding: 10 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-              <b>Find a quarter</b>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 2 }}>
+              <b>Find quarters</b>
               <button
                 type="button"
                 aria-label="Close search"
@@ -238,6 +266,7 @@ export default function AdminQuartersSearch() {
                 &times;
               </button>
             </div>
+            <div style={{ fontSize: 11, color: "#666", marginBottom: 8 }}>Pick any one or more</div>
 
             <select ref={firstRef} style={selectStyle} value={category} onChange={(e) => onCategory(e.target.value)}>
               <option value="">Quarter type</option>
@@ -246,17 +275,36 @@ export default function AdminQuartersSearch() {
               ))}
             </select>
 
-            <select style={selectStyle} value={area} disabled={!category} onChange={(e) => onArea(e.target.value)}>
+            <select style={selectStyle} value={area} onChange={(e) => onArea(e.target.value)}>
               <option value="">Area type</option>
               {areas.map((a) => (
                 <option key={a} value={a}>{a}</option>
               ))}
             </select>
 
-            <select style={selectStyle} value={qno} disabled={!area} onChange={(e) => { setQno(e.target.value); setMsg(""); }}>
+            {/* Quarter no is on only when an Area is picked and no Status is picked */}
+            <select
+              style={selectStyle}
+              value={qno}
+              disabled={!area || !!status}
+              onChange={(e) => { setQno(e.target.value); setMsg(""); }}
+            >
               <option value="">Quarter no</option>
               {numbers.map((n) => (
                 <option key={n} value={n}>{n}</option>
+              ))}
+            </select>
+
+            {/* Status is on only when no Quarter no is picked */}
+            <select
+              style={selectStyle}
+              value={status}
+              disabled={!!qno}
+              onChange={(e) => { setStatus(e.target.value); setMsg(""); }}
+            >
+              <option value="">Status</option>
+              {STATUS_LIST.map((s) => (
+                <option key={s} value={s}>{s}</option>
               ))}
             </select>
 
@@ -283,9 +331,9 @@ export default function AdminQuartersSearch() {
 
         {found && !open && (
           <div style={{ ...whiteBox, display: "flex", alignItems: "center", gap: 8, padding: "5px 8px", fontSize: 12 }}>
-                        <button
+            <button
               type="button"
-              title="Go back to this quarter"
+              title="Go back to the searched buildings"
               onClick={flyBack}
               style={{
                 display: "flex",

@@ -1,5 +1,6 @@
 import { AdminQuartersTileLayer, AdminQuartersLegend } from "./AdminMapPage/AdminQuartersTileMap";
-import AdminQuartersSearch from "./AdminMapPage/AdminQuartersSearch"; // NEW
+import AdminQuartersSearch from "./AdminMapPage/AdminQuartersSearch";
+import AdminQuartersLabels from "./AdminMapPage/AdminQuartersLabels"; // NEW
 import { MapContainer, TileLayer } from "./AdminMapPage/AdminMapMapOverlay";
 import AdminLayout from "./AdminUI/AdminLayout";
 
@@ -9,8 +10,8 @@ export default function AdminMapPage() {
       title="Quarters Map View"
       subtitle="Browse quarter polygons and inspect quarter details."
     >
-      <section className="relative z-0 isolate overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-md">
-        <div className="relative z-0 isolate h-[70vh] min-h-[520px] w-full">
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-md">
+        <div className="relative h-[70vh] min-h-[520px] w-full">
           <MapContainer
             center={[20.2649, 86.6938]}
             zoom={14}
@@ -25,7 +26,8 @@ export default function AdminMapPage() {
             />
 
             <AdminQuartersTileLayer />
-            <AdminQuartersSearch /> {/* NEW */}
+            <AdminQuartersLabels /> {/* NEW */}
+            <AdminQuartersSearch />
           </MapContainer>
 
           <AdminQuartersLegend />
