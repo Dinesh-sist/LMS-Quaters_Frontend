@@ -4,12 +4,10 @@
 import { useEffect, useState } from "react";
 import L from "leaflet";
 import { TileLayer, Popup, useMap, useMapEvents } from "react-leaflet";
-import { getQuarterFeaturesAtPoint } from "../../../api";
+import { API_BASE, getQuarterFeaturesAtPoint } from "../../../api";
 
-// Address of MapServer and MapCache.
-// Empty means "same address as this site" (in development, vite.config.js forwards it to Apache).
-const BASE = import.meta.env.VITE_MAPSERVER_BASE ?? "";
-const TILE_URL = `${BASE}/mapcache/wmts/1.0.0/quarters/default/GM21/{z}/{y}/{x}.png`;
+// The backend serves saved PNG tiles, so the browser does not need MapServer/MapCache.
+const TILE_URL = `${API_BASE}/map-tiles/{z}/{y}/{x}.png`;
 
 // Area of the quarters (south-west corner, north-east corner)
 const QUARTERS_BOUNDS = [
