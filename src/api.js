@@ -274,3 +274,24 @@ export function registerEmployeeAdmin(payload) {
 }
 
 export { API_BASE, request };
+export function getQuarterLocation(category, area, quarterNumber, status = "") {
+  const params = new URLSearchParams({ category, area, quarterNumber, status });
+  return request(`/api/quarter-search/location?${params.toString()}`, {
+    method: "GET",
+    auth: true,
+  });
+}
+export function getBuildingLabels() {
+  return request("/api/quarter-search/labels", {
+    method: "GET",
+    auth: true,
+  });
+}
+
+export function getQuarterFeaturesAtPoint(lat, lon) {
+  const params = new URLSearchParams({ lat: String(lat), lon: String(lon) });
+  return request(`/api/quarter-search/feature-info?${params.toString()}`, {
+    method: "GET",
+    auth: true,
+  });
+}
