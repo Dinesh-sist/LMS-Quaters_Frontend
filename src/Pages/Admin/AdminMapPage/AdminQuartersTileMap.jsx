@@ -4,12 +4,12 @@
 import { useEffect, useState } from "react";
 import L from "leaflet";
 import { TileLayer, Popup, useMap, useMapEvents } from "react-leaflet";
+import { getQuarterFeaturesAtPoint } from "../../../api";
 
 // Address of MapServer and MapCache.
 // Empty means "same address as this site" (in development, vite.config.js forwards it to Apache).
 const BASE = import.meta.env.VITE_MAPSERVER_BASE ?? "";
 const TILE_URL = `${BASE}/mapcache/wmts/1.0.0/quarters/default/GM21/{z}/{y}/{x}.png`;
-const WMS_URL = `${BASE}/lms`;
 
 // Area of the quarters (south-west corner, north-east corner)
 const QUARTERS_BOUNDS = [
@@ -187,51 +187,25 @@ function ClickInfo() {
 
   useMapEvents({
     click(e) {
-      // Visible map area (in meters) and clicked pixel
-      const map = e.target;
-      const size = map.getSize();
-      const b = map.getBounds();
-      const sw = map.options.crs.project(b.getSouthWest());
-      const ne = map.options.crs.project(b.getNorthEast());
-      const p = map.latLngToContainerPoint(e.latlng);
-
-      // Ask MapServer for ALL quarters at this pixel (up to 200)
-      const url =
-        WMS_URL +
-        "?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetFeatureInfo" +
-        "&LAYERS=quarters&QUERY_LAYERS=quarters&STYLES=&SRS=EPSG:3857" +
-        "&BBOX=" + [sw.x, sw.y, ne.x, ne.y].join(",") +
-        "&WIDTH=" + size.x + "&HEIGHT=" + size.y +
-        "&X=" + Math.round(p.x) + "&Y=" + Math.round(p.y) +
-        "&INFO_FORMAT=application/vnd.ogc.gml&FEATURE_COUNT=200";
-
-      fetch(url)
-        .then((r) => r.text())
-        .then((txt) => {
-          // Read the XML reply into a simple list of quarters
-          const xml = new DOMParser().parseFromString(txt, "text/xml");
-          const nodes = Array.from(xml.getElementsByTagName("quarters_feature"));
-
-          // No building here: close the popup
-          if (!nodes.length) {
+      setInfo(null);
+      getQuarterFeaturesAtPoint(e.latlng.lat, e.latlng.lng)
+        .then(({ features = [] }) => {
+          if (features.length === 0) {
             setInfo(null);
             return;
           }
 
-          const rows = nodes.map((n) => {
-            const get = (name) => n.getElementsByTagName(name)[0]?.textContent?.trim() ?? "";
-            return {
-              objectId: get("OBJECT_ID"),
-              qno: get("QUARTER_NO"),
-              type: get("QUARTER_TYPE"),
-              area: get("AREA_TYPE"),
-              status: get("STATUS1"),
-            };
-          });
+          const rows = features.map((feature) => ({
+            objectId: feature.OBJECT_ID || "",
+            qno: feature.QUARTER_NO || "",
+            type: feature.QUARTER_TYPE || "",
+            area: feature.AREA_TYPE || "",
+            status: feature.STATUS1 || "",
+          }));
 
           setInfo(buildInfo(rows, e.latlng));
         })
-        .catch((err) => console.error("GetFeatureInfo failed:", err));
+        .catch((err) => console.error("Quarter feature lookup failed:", err));
     },
   });
 

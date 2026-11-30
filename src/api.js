@@ -287,3 +287,11 @@ export function getBuildingLabels() {
     auth: true,
   });
 }
+
+export function getQuarterFeaturesAtPoint(lat, lon) {
+  const params = new URLSearchParams({ lat: String(lat), lon: String(lon) });
+  return request(`/api/quarter-search/feature-info?${params.toString()}`, {
+    method: "GET",
+    auth: true,
+  });
+}
