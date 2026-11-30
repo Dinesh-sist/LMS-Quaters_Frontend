@@ -295,3 +295,17 @@ export function getQuarterFeaturesAtPoint(lat, lon) {
     auth: true,
   });
 }
+
+export function getQuarterBuildings() {
+  return request("/api/map/buildings", {
+    method: "GET",
+    auth: true,
+  });
+}
+
+export function getQuarterWktShapes() {
+  return request("/api/map/wkt", {
+    method: "GET",
+    auth: true,
+  });
+}
