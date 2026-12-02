@@ -6,6 +6,7 @@
 // It does not touch the tiles. One small request runs only when Find is pressed.
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
+import { ChevronDown, Hash, Home, Info, MapPin } from "lucide-react";
 import { useMap } from "react-leaflet";
 import {
   getQuarterCategories,
@@ -37,19 +38,155 @@ const whiteBox = {
   fontFamily: "Arial, sans-serif",
   fontSize: 13,
 };
-const selectStyle = {
-  display: "block",
-  width: "100%",
-  height: 30,
-  marginBottom: 6,
-  fontSize: 12,
-  color: "#222",
-  background: "#fff",
-  border: "1px solid #bbb",
-  borderRadius: 4,
-};
-
 const byNumber = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
+
+function SearchDropdown({
+  id,
+  activeDropdown,
+  setActiveDropdown,
+  value,
+  options,
+  placeholder,
+  onChange,
+  icon: Icon,
+  searchable = true,
+  disabled = false,
+}) {
+  const isOpen = activeDropdown === id;
+  const [query, setQuery] = useState(value);
+  const fieldRef = useRef(null);
+  const setOpen = (next) => {
+    setActiveDropdown((current) => {
+      const currentlyOpen = current === id;
+      const shouldOpen = typeof next === "function" ? next(currentlyOpen) : next;
+      if (shouldOpen) return id;
+      return currentlyOpen ? null : current;
+    });
+  };
+  const filteredOptions = options.filter((option) =>
+    String(option).toLowerCase().includes(query.toLowerCase())
+  );
+
+  useEffect(() => {
+    setQuery(value);
+  }, [value]);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (fieldRef.current && !fieldRef.current.contains(event.target)) {
+        setActiveDropdown((current) => current === id ? null : current);
+        setQuery(value);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [id, setActiveDropdown, value]);
+
+  const chooseOption = (option) => {
+    onChange(option);
+    setQuery(option);
+    setActiveDropdown((current) => current === id ? null : current);
+  };
+
+  const handleInputKeyDown = (event) => {
+    if (event.key === "Escape" && isOpen) {
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      setQuery(value);
+    } else if (event.key === "Enter" && isOpen) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (filteredOptions.length > 0) chooseOption(filteredOptions[0]);
+    } else if (event.key === "ArrowDown") {
+      setOpen(true);
+    }
+  };
+
+  return (
+    <div ref={fieldRef} className="relative mb-2 min-w-0">
+      {searchable ? (
+        <div className={`flex h-10 w-full items-center gap-2 rounded-xl border bg-white px-3 transition-colors ${isOpen
+          ? "border-[#e87722] shadow-[0_0_0_3px_rgba(232,119,34,0.12)]"
+          : "border-orange-200 shadow-[0_0_0_3px_rgba(232,119,34,0.06)] hover:border-[#e87722]"
+          } ${disabled ? "cursor-not-allowed opacity-60" : ""}`}>
+          <Icon size={16} className="shrink-0 text-slate-500" />
+          <input
+            type="text"
+            value={query}
+            placeholder={placeholder}
+            disabled={disabled}
+            onClick={() => setOpen(true)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setOpen(true);
+            }}
+            onKeyDown={handleInputKeyDown}
+            className="min-w-0 flex-1 bg-transparent text-xs font-medium text-slate-900 outline-none placeholder:text-slate-400"
+            aria-expanded={isOpen}
+            aria-autocomplete="list"
+          />
+          <button
+            type="button"
+            disabled={disabled}
+            aria-label={`Show ${placeholder} options`}
+            onClick={() => {
+              setOpen((current) => !current);
+            }}
+            className="shrink-0 text-slate-500 disabled:cursor-not-allowed"
+          >
+            <ChevronDown size={15} className={`transition-transform ${isOpen ? "rotate-180" : ""}`} />
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => setOpen((current) => !current)}
+          aria-haspopup="listbox"
+          aria-expanded={isOpen}
+          className={`flex h-10 w-full items-center justify-between gap-2 rounded-xl border bg-white px-3 text-left transition-colors ${isOpen
+            ? "border-[#e87722] shadow-[0_0_0_3px_rgba(232,119,34,0.12)]"
+            : "border-orange-200 shadow-[0_0_0_3px_rgba(232,119,34,0.06)] hover:border-[#e87722]"
+            } ${disabled ? "cursor-not-allowed opacity-60" : ""}`}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <Icon size={16} className="shrink-0 text-slate-500" />
+            <span className={`truncate text-xs font-medium ${value ? "text-slate-900" : "text-slate-400"}`}>
+              {value || placeholder}
+            </span>
+          </span>
+          <ChevronDown size={15} className={`shrink-0 text-slate-500 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+        </button>
+      )}
+
+      {isOpen && !disabled && (
+        <div
+          role="listbox"
+          className="absolute left-0 top-[calc(100%+4px)] z-[1100] max-h-48 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-[0_12px_28px_rgba(15,23,42,0.16)]"
+        >
+          {filteredOptions.length > 0 ? filteredOptions.map((option) => (
+            <button
+              key={option}
+              type="button"
+              role="option"
+              aria-selected={option === value}
+              onClick={() => chooseOption(option)}
+              className={`flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs font-medium transition ${option === value
+                ? "bg-orange-50 text-[#e87722]"
+                : "text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+                }`}
+            >
+              {option}
+            </button>
+          )) : (
+            <div className="px-2.5 py-2 text-xs text-slate-400">No matching options</div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 // Google Maps style pin. One building = big pin, many buildings = smaller pins.
 const pinIcon = (many) => {
@@ -69,9 +206,9 @@ const pinIcon = (many) => {
 export default function AdminQuartersSearch() {
   const map = useMap();
   const boxRef = useRef(null);
-  const firstRef = useRef(null);
 
   const [open, setOpen] = useState(false);
+  const [activeDropdown, setActiveDropdown] = useState(null);
   const [categories, setCategories] = useState([]);
   const [areas, setAreas] = useState([]);
   const [numbers, setNumbers] = useState([]);
@@ -91,8 +228,9 @@ export default function AdminQuartersSearch() {
     L.DomEvent.disableScrollPropagation(el);
   }, []);
 
-  // When the card opens: load the lists (once) and focus the first dropdown
+  // When the card opens: load the lists (once). Dropdowns stay closed until clicked.
   useEffect(() => {
+    if (!open) setActiveDropdown(null);
     if (!open) return;
     if (categories.length === 0) {
       getQuarterCategories()
@@ -104,7 +242,6 @@ export default function AdminQuartersSearch() {
         .then((r) => setAreas(r.areas || []))
         .catch(() => setMsg("Could not load the list"));
     }
-    firstRef.current?.focus();
   }, [open, categories.length, areas.length, category]);
 
   // A Google Maps style pin marks each found building.
@@ -254,7 +391,7 @@ export default function AdminQuartersSearch() {
             Search Quarter
           </button>
         ) : (
-          <div style={{ ...whiteBox, width: 190, padding: 10 }}>
+          <div style={{ ...whiteBox, width: 230, padding: 10 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 2 }}>
               <b>Find quarters</b>
               <button
@@ -268,45 +405,52 @@ export default function AdminQuartersSearch() {
             </div>
             <div style={{ fontSize: 11, color: "#666", marginBottom: 8 }}>Pick any one or more</div>
 
-            <select ref={firstRef} style={selectStyle} value={category} onChange={(e) => onCategory(e.target.value)}>
-              <option value="">Quarter type</option>
-              {categories.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
+            <SearchDropdown
+              id="category"
+              activeDropdown={activeDropdown}
+              setActiveDropdown={setActiveDropdown}
+              icon={Home}
+              placeholder="Quarter type"
+              value={category}
+              options={categories}
+              onChange={onCategory}
+            />
 
-            <select style={selectStyle} value={area} onChange={(e) => onArea(e.target.value)}>
-              <option value="">Area type</option>
-              {areas.map((a) => (
-                <option key={a} value={a}>{a}</option>
-              ))}
-            </select>
+            <SearchDropdown
+              id="area"
+              activeDropdown={activeDropdown}
+              setActiveDropdown={setActiveDropdown}
+              icon={MapPin}
+              placeholder="Area type"
+              value={area}
+              options={areas}
+              onChange={onArea}
+            />
 
-            {/* Quarter no is on only when an Area is picked and no Status is picked */}
-            <select
-              style={selectStyle}
+            <SearchDropdown
+              id="quarter-number"
+              activeDropdown={activeDropdown}
+              setActiveDropdown={setActiveDropdown}
+              icon={Hash}
+              placeholder="Quarter no"
               value={qno}
+              options={numbers}
               disabled={!area || !!status}
-              onChange={(e) => { setQno(e.target.value); setMsg(""); }}
-            >
-              <option value="">Quarter no</option>
-              {numbers.map((n) => (
-                <option key={n} value={n}>{n}</option>
-              ))}
-            </select>
+              onChange={(value) => { setQno(value); setMsg(""); }}
+            />
 
             {/* Status is on only when no Quarter no is picked */}
-            <select
-              style={selectStyle}
+            <SearchDropdown
+              id="status"
+              activeDropdown={activeDropdown}
+              setActiveDropdown={setActiveDropdown}
+              icon={Info}
+              placeholder="Status"
               value={status}
+              options={STATUS_LIST}
               disabled={!!qno}
-              onChange={(e) => { setStatus(e.target.value); setMsg(""); }}
-            >
-              <option value="">Status</option>
-              {STATUS_LIST.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
+              onChange={(value) => { setStatus(value); setMsg(""); }}
+            />
 
             <button
               type="button"
