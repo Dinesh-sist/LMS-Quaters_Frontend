@@ -675,7 +675,7 @@ export default function VerifyQuarterApplications() {
   };
 
   useEffect(() => { load(); }, []);
-
+  
   useEffect(() => {
     let isActive = true;
     getLatestPublication()
@@ -734,7 +734,7 @@ export default function VerifyQuarterApplications() {
           </button>
           <button
             type="button"
-            onClick={() => setViewMode("history")}
+            onClick={() =>  setViewMode("history")}
             className={`flex-1 sm:flex-initial text-center rounded-lg px-2.5 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-bold sm:font-semibold transition-all cursor-pointer whitespace-nowrap ${viewMode === "history"
               ? "bg-[#1b2d69] text-white shadow-sm"
               : "text-slate-600 hover:bg-slate-100"
