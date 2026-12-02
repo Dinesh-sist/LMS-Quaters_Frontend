@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
 import AdminLayout from "./AdminUI/AdminLayout";
+import StyledDropdown from "../../Components/StyledDropdown";
 import { Files, HouseHeart, HousePlus, Users } from "lucide-react";
 import { request } from "../../api";
 
@@ -837,19 +838,16 @@ export default function AdminDashboard() {
 
               <div className="flex items-center gap-1.5">
                 <span>Step Size:</span>
-                <select
+                <StyledDropdown
                   value={yStepSize}
-                  onChange={(e) => setYStepSize(Number(e.target.value))}
-                  aria-label="Select Step Size"
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition-all focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
-                >
-                  <option value={5}>5</option>
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
+                  onChange={(value) => setYStepSize(Number(value))}
+                  ariaLabel="Select Step Size"
+                  options={[5, 10, 20, 25, 50, 100]}
+                  placeholder="Step Size"
+                  heightClass="h-8"
+                  textClass="text-xs font-semibold"
+                  className="w-[72px] shrink-0"
+                />
               </div>
             </div>
           }

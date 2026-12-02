@@ -12,6 +12,7 @@ import {
 import AdminLayout from "./AdminUI/AdminLayout";
 import AgGridTable from "../../Components/Table";
 import Popup from "../../Components/Popup";
+import StyledDropdown from "../../Components/StyledDropdown";
 import { getEmployeeClasses, updateEmployeeClass, request } from "../../api";
 
 // ─── Class config ─────────────────────────────────────────────────────────────
@@ -64,8 +65,6 @@ const CLASS_BADGE = {
   "Class 3": { bg: "#ffedd5", color: "#c2410c", border: "#fed7aa" },
   "Class 4": { bg: "#fbe0e0ff", color: "#9b1010ff", border: "#f78585ff" },
 };
-
-const SELECT_ARROW = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%2364748b' viewBox='0 0 16 16'%3E%3Cpath d='M7.247 11.14L2.451 5.658C1.885 5.013 2.345 4 3.204 4h9.592a1 1 0 0 1 .753 1.659l-4.796 5.48a1 1 0 0 1-1.506 0z'/%3E%3C/svg%3E")`;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -388,24 +387,17 @@ function ActionModal({ employee, mode, onClose, onConfirm, submitting }) {
                     <span>Department</span>
                     <span className="text-[10px] font-normal text-slate-400">Pre-filled</span>
                   </label>
-                  <input
-                    type="text"
-                    list="action-modal-dept-options"
+                  <StyledDropdown
                     value={department}
                     disabled={submitting}
-                    onChange={(e) => { setDepartment(e.target.value); setError(""); }}
+                    onChange={(value) => { setDepartment(value); setError(""); }}
+                    options={COMMON_DEPARTMENTS}
+                    allowCustomValue
                     placeholder="Enter or select department"
-                    className={`w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs sm:text-[13px] font-medium text-slate-800 outline-none transition-all ${
-                      isPromote
-                        ? "focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-                        : "focus:border-rose-500 focus:ring-2 focus:ring-rose-100"
-                    }`}
+                    heightClass="min-h-[42px]"
+                    textClass="text-xs sm:text-[13px]"
+                    className="w-full"
                   />
-                  <datalist id="action-modal-dept-options">
-                    {COMMON_DEPARTMENTS.map((dept) => (
-                      <option key={dept} value={dept} />
-                    ))}
-                  </datalist>
                 </div>
 
                 {/* Basic Pay */}
@@ -1053,16 +1045,17 @@ export default function EmployeeClassUpdation() {
               </span>
             )}
             
-            <select
+            <StyledDropdown
               value={selectedClass}
-              onChange={(e) => setSelectedClass(e.target.value)}
+              onChange={setSelectedClass}
               disabled={loading}
-              className="h-10 appearance-none rounded-xl border border-slate-200 bg-white pl-4 pr-9 text-[13px] font-semibold text-slate-700 outline-none transition-all duration-200 cursor-pointer hover:border-orange-300 focus:border-orange-400 focus:shadow-[0_0_0_3px_rgba(232,119,34,0.12)] disabled:opacity-50 disabled:cursor-not-allowed"
-              style={{ backgroundImage: SELECT_ARROW, backgroundRepeat: "no-repeat", backgroundPosition: "right 12px center" }}
-            >
-              <option value="">Select a Class</option>
-              {CLASS_OPTIONS.map((cls) => <option key={cls} value={cls}>{cls}</option>)}
-            </select>
+              options={CLASS_OPTIONS}
+              emptyOptionLabel="Select a Class"
+              placeholder="Select a Class"
+              heightClass="h-10"
+              textClass="text-[13px] font-semibold"
+              className="w-44 shrink-0"
+            />
           </div>
         </div>
 
