@@ -6,6 +6,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import Wkt from "wicket";
 import { TileLayer, Popup, useMap, useMapEvents } from "react-leaflet";
+// import { API_BASE, getQuarterFeaturesAtPoint } from "../../../api";
+
+// // The backend serves saved PNG tiles, so the browser does not need MapServer/MapCache.
+// const TILE_URL = `${API_BASE}/map-tiles/{z}/{y}/{x}.png`;
 import {
   getQuarterBuildings,
   getQuarterFeaturesAtPoint,
