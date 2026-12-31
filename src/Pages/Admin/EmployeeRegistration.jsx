@@ -4,6 +4,7 @@ import {
 } from "lucide-react";
 import AdminLayout from "./AdminUI/AdminLayout";
 import Popup from "../../Components/Popup";
+import StyledDropdown from "../../Components/StyledDropdown";
 import { lookupQuarterEmployee, registerEmployeeAdmin } from "../../api";
 
 // Standard employee classes (matching backend DB values)
@@ -356,50 +357,45 @@ export default function EmployeeRegistration() {
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
                     Class of Employee *
                   </label>
-                  <select
+                  <StyledDropdown
                     value={formData.classOfEmployee}
-                    onChange={(e) => handleInputChange("classOfEmployee", e.target.value)}
+                    onChange={(value) => handleInputChange("classOfEmployee", value)}
                     disabled={isLoading}
-                    className="w-full min-h-[44px] rounded-xl border border-orange-200 bg-white px-3.5 text-[13px] text-slate-900 shadow-[0_0_0_3px_rgba(232,119,34,0.08)] outline-none transition-all hover:border-[#e87722] hover:shadow-[0_0_0_4px_rgba(232,119,34,0.12)] focus:border-[#e87722] focus:shadow-[0_0_0_4px_rgba(232,119,34,0.16)] disabled:opacity-50"
-                  >
-                    {CLASS_OPTIONS.map(opt => (
-                      <option key={opt.value} value={opt.value}>{opt.label}</option>
-                    ))}
-                  </select>
+                    options={CLASS_OPTIONS}
+                    placeholder="Select employee class"
+                    heightClass="min-h-[44px]"
+                    textClass="text-[13px]"
+                  />
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
                     Caste *
                   </label>
-                  <select
+                  <StyledDropdown
                     value={formData.casteOfEmployee}
-                    onChange={(e) => handleInputChange("casteOfEmployee", e.target.value)}
+                    onChange={(value) => handleInputChange("casteOfEmployee", value)}
                     disabled={isLoading}
-                    className="w-full min-h-[44px] rounded-xl border border-orange-200 bg-white px-3.5 text-[13px] text-slate-900 shadow-[0_0_0_3px_rgba(232,119,34,0.08)] outline-none transition-all hover:border-[#e87722] hover:shadow-[0_0_0_4px_rgba(232,119,34,0.12)] focus:border-[#e87722] focus:shadow-[0_0_0_4px_rgba(232,119,34,0.16)] disabled:opacity-50"
-                  >
-                    {CASTE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
+                    options={CASTE_OPTIONS}
+                    placeholder="Select caste"
+                    heightClass="min-h-[44px]"
+                    textClass="text-[13px]"
+                  />
                 </div>
 
                 <div className="col-span-1 sm:col-span-2">
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
                     Department *
                   </label>
-                  <select
+                  <StyledDropdown
                     value={formData.department}
-                    onChange={(e) => handleInputChange("department", e.target.value)}
+                    onChange={(value) => handleInputChange("department", value)}
                     disabled={isLoading}
-                    className="w-full min-h-[44px] rounded-xl border border-orange-200 bg-white px-3.5 text-[13px] text-slate-900 shadow-[0_0_0_3px_rgba(232,119,34,0.08)] outline-none transition-all hover:border-[#e87722] hover:shadow-[0_0_0_4px_rgba(232,119,34,0.12)] focus:border-[#e87722] focus:shadow-[0_0_0_4px_rgba(232,119,34,0.16)] disabled:opacity-50"
-                  >
-                    {DEPARTMENTS.map(dept => (
-                      <option key={dept} value={dept}>{dept}</option>
-                    ))}
-                  </select>
+                    options={DEPARTMENTS}
+                    placeholder="Select department"
+                    heightClass="min-h-[44px]"
+                    textClass="text-[13px]"
+                  />
                 </div>
               </div>
             </div>
