@@ -4,7 +4,7 @@ import autoTable from "jspdf-autotable";
 import AgGridTable from "../../Components/Table";
 import AdminLayout from "./AdminUI/AdminLayout";
 import Popup from "../../Components/Popup";
-import { request, API_BASE, getLatestPublication } from "../../api";
+import { request, API_BASE, getLatestPublication, isExchangeApplication } from "../../api";
 import Logo from "../../assets/Logo.png";
 
 function toDateKey(value) {
@@ -123,7 +123,7 @@ const makeColumns = (onReview) => [
   { key: "EmpId", header: "Employee ID", renderer: "empId", pinned: "left" },
   { key: "EmpName", header: "Employee Name" },
   { key: "Class", header: "Class", render: renderClassBadge },
-  { key: "GradDate", header: "Graduation Date" },
+  { key: "GradDate", header: "Gradation Date" },
   { key: "DateOfJoining", header: "Date of Joining" },
   { key: "Basic", header: "Basic Pay", renderer: "basic" },
   { key: "DateOfBirth", header: "Date of Birth" },
@@ -205,7 +205,7 @@ const makeColumns = (onReview) => [
         ) : (
           <StatusBadge value={row.Status} />
         )}
-        {row.RosterNo && (
+        {row.RosterNo && !isExchangeApplication(row) && (
           <span className="text-[10px] font-bold text-blue-600">Roster Pt: {row.RosterNo}</span>
         )}
       </div>
@@ -271,7 +271,7 @@ function PageSummaryBar({ rows, onShowToast }) {
         "EMPLOYEE ID",
         "EMPLOYEE NAME",
         "CLASS",
-        "GRADUATION DATE",
+        "GRADATION DATE",
         "DATE OF JOINING",
         "BASIC PAY",
         "DATE OF BIRTH",
