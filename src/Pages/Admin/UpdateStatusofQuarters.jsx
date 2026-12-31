@@ -469,6 +469,12 @@ export default function UpdateStatusofQuarters({
         onStatusUpdated({ category, area, quarterNumber, newStatus: status });
       }
 
+      window.dispatchEvent(
+        new CustomEvent("lms-quarter-status-updated", {
+          detail: { category, area, quarterNumber, status },
+        })
+      );
+
       setArea("");
       setQuarterNumber("");
       setStatus("");

@@ -314,7 +314,7 @@ function ClickInfo() {
 }
 
 // Draws building polygons from the DB when MapCache tiles are unavailable
-function DbQuarterShapesLayer() {
+function DbQuarterShapesLayer({ revision = "" }) {
   const map = useMap();
   const [buildings, setBuildings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -334,7 +334,7 @@ function DbQuarterShapesLayer() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [revision]);
 
   useEffect(() => {
     if (!map || buildings.length === 0) return undefined;
@@ -419,8 +419,27 @@ export function AdminQuartersTileLayer() {
   // Same-origin (empty BASE): probe a single tile once before mounting TileLayer to avoid spamming failing tile requests.
   // Explicit external BASE: mount TileLayer directly (avoiding CORS restrictions on fetch) and fall back on tile errors.
   const [tileMode, setTileMode] = useState(() => (BASE ? "checking" : "probing")); // "probing" | "checking" | "ready" | "fallback"
+  const [tileRevision, setTileRevision] = useState("");
+  const [vectorRevision, setVectorRevision] = useState("");
   const loadedCountRef = useRef(0);
   const errorCountRef = useRef(0);
+
+  useEffect(() => {
+    const onQuarterStatusUpdated = () => {
+      loadedCountRef.current = 0;
+      errorCountRef.current = 0;
+      const revision = `?rev=${Date.now()}`;
+      setTileRevision(revision);
+      setVectorRevision(revision);
+      setTileMode("fallback");
+
+      window.setTimeout(() => {
+        setTileMode("probing");
+      }, 10000);
+    };
+    window.addEventListener("lms-quarter-status-updated", onQuarterStatusUpdated);
+    return () => window.removeEventListener("lms-quarter-status-updated", onQuarterStatusUpdated);
+  }, []);
 
   useEffect(() => {
     if (tileMode !== "probing") return undefined;
@@ -482,6 +501,7 @@ export function AdminQuartersTileLayer() {
   );
 
   const showTileLayer = tileMode === "checking" || tileMode === "ready";
+  const tileUrl = `${TILE_URL}${tileRevision}`;
 
   return (
     <>
@@ -491,7 +511,7 @@ export function AdminQuartersTileLayer() {
           If MapCache tiles fail to load, fall back automatically to DB vector shapes. */}
       {showTileLayer && (
         <TileLayer
-          url={TILE_URL}
+          url={tileUrl}
           tileSize={256}
           minNativeZoom={10}
           maxNativeZoom={20}
@@ -501,7 +521,7 @@ export function AdminQuartersTileLayer() {
           eventHandlers={tileEventHandlers}
         />
       )}
-      {tileMode === "fallback" && <DbQuarterShapesLayer />}
+      {tileMode === "fallback" && <DbQuarterShapesLayer revision={vectorRevision} />}
       <ClickInfo />
     </>
   );
