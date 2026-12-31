@@ -309,3 +309,15 @@ export function getQuarterWktShapes() {
     auth: true,
   });
 }
+
+const EMPTY_EXCHANGE_VALUES = new Set(["-", "—", "none", "n/a", "null"]);
+
+/** Return true when an application represents a quarter exchange request. */
+export function isExchangeApplication(row) {
+  const reason = String(row?.reason ?? row?.Reason ?? "").trim().toLowerCase();
+  const exchangeReason = String(row?.exchangeReason ?? row?.ExchangeReason ?? "").trim();
+  return (
+    reason === "exchange" ||
+    (exchangeReason.length > 0 && !EMPTY_EXCHANGE_VALUES.has(exchangeReason.toLowerCase()))
+  );
+}

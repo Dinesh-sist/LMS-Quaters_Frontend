@@ -4,7 +4,7 @@ import autoTable from "jspdf-autotable";
 import AgGridTable from "../../Components/Table";
 import AdminLayout from "./AdminUI/AdminLayout";
 import Popup from "../../Components/Popup";
-import { request, getLatestPublication, generateApprovalMails } from "../../api";
+import { request, getLatestPublication, generateApprovalMails, isExchangeApplication } from "../../api";
 import Logo from "../../assets/Logo.png";
 
 const statusStyles = {
@@ -59,7 +59,7 @@ const getColumns = (onDeleteClick, isHistory = false) => {
     // CLASS
     { key: "class", header: "Class", renderer: "class" },
     // GRAD DATE
-    { key: "gradDate", header: "Graduation Date" },
+    { key: "gradDate", header: "Gradation Date" },
     // DEPARTMENT
     { key: "dept", header: "Department" },
     // CASTE ID
@@ -86,7 +86,11 @@ const getColumns = (onDeleteClick, isHistory = false) => {
     { key: "exchangeReason", header: "Exchange Reason", render: (val) => val || "—" },
 
     // ROSTER NO
-    { key: "rosterNo", header: "Roster Point" },
+    {
+      key: "rosterNo",
+      header: "Roster Point",
+      value: (row) => (isExchangeApplication(row) ? "" : row?.rosterNo ?? ""),
+    },
 
     // STATUS
     {
@@ -230,7 +234,7 @@ function PageSummaryBar({ rows, onShowToast }) {
           row.reqQtrLocation ? String(row.reqQtrLocation).trim() : "-",
           row.reqQtr ? String(row.reqQtr).trim() : "-",
           row.exchangeReason ? String(row.exchangeReason).trim() : "-",
-          row.rosterNo ? String(row.rosterNo).trim() : "-",
+          isExchangeApplication(row) || !row.rosterNo ? "-" : String(row.rosterNo).trim(),
           statusLabel
         ];
       });
