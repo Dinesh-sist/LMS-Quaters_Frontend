@@ -16,6 +16,52 @@ import {
 } from "../../../api";
 
 const BUTTON_COLOR = "#1d4ed8";
+const SEARCH_OPTIONS_CACHE_KEY = "lmsq_admin_quarter_search_options";
+
+function readSearchOptionsCache() {
+  try {
+    const raw = sessionStorage.getItem(SEARCH_OPTIONS_CACHE_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw);
+    return {
+      categories: Array.isArray(value.categories) ? value.categories : [],
+      areas: Array.isArray(value.areas) ? value.areas : [],
+      areasByCategory:
+        value.areasByCategory && typeof value.areasByCategory === "object"
+          ? value.areasByCategory
+          : {},
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeSearchOptionsCache(categories, areas, areasByCategory = {}) {
+  try {
+    sessionStorage.setItem(
+      SEARCH_OPTIONS_CACHE_KEY,
+      JSON.stringify({ categories, areas, areasByCategory })
+    );
+  } catch {}
+}
+
+const SEARCH_NUMBERS_CACHE_KEY = "lmsq_admin_quarter_search_numbers";
+
+function readSearchNumbersCache() {
+  try {
+    const raw = sessionStorage.getItem(SEARCH_NUMBERS_CACHE_KEY);
+    const value = raw ? JSON.parse(raw) : {};
+    return value && typeof value === "object" ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeSearchNumbersCache(cache) {
+  try {
+    sessionStorage.setItem(SEARCH_NUMBERS_CACHE_KEY, JSON.stringify(cache));
+  } catch {}
+}
 
 // The statuses in the Status dropdown
 const STATUS_LIST = ["Vacant", "Occupied", "Beyond Repair", "Damage", "Under Maintenance"];
@@ -46,6 +92,7 @@ function SearchDropdown({
   setActiveDropdown,
   value,
   options,
+  loading = false,
   placeholder,
   onChange,
   icon: Icon,
@@ -165,7 +212,7 @@ function SearchDropdown({
           role="listbox"
           className="absolute left-0 top-[calc(100%+4px)] z-[1100] max-h-48 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-[0_12px_28px_rgba(15,23,42,0.16)]"
         >
-          {filteredOptions.length > 0 ? filteredOptions.map((option) => (
+          {loading ? null : filteredOptions.length > 0 ? filteredOptions.map((option) => (
             <button
               key={option}
               type="button"
@@ -179,9 +226,7 @@ function SearchDropdown({
             >
               {option}
             </button>
-          )) : (
-            <div className="px-2.5 py-2 text-xs text-slate-400">No matching options</div>
-          )}
+          )) : null}
         </div>
       )}
     </div>
@@ -206,12 +251,22 @@ const pinIcon = (many) => {
 export default function AdminQuartersSearch() {
   const map = useMap();
   const boxRef = useRef(null);
+  const initialOptions = readSearchOptionsCache();
+
+  const preloadedListsRef = useRef({
+    categories: initialOptions?.categories ?? null,
+    areas: initialOptions?.areas ?? null,
+    areasByCategory: initialOptions?.areasByCategory ?? {},
+  });
 
   const [open, setOpen] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState(null);
-  const [categories, setCategories] = useState([]);
-  const [areas, setAreas] = useState([]);
+  const [categories, setCategories] = useState(initialOptions?.categories || []);
+  const [areas, setAreas] = useState(initialOptions?.areas || []);
   const [numbers, setNumbers] = useState([]);
+  const [loadingCategories, setLoadingCategories] = useState(false);
+  const [loadingAreas, setLoadingAreas] = useState(false);
+  const [loadingNumbers, setLoadingNumbers] = useState(false);
   const [category, setCategory] = useState("");
   const [area, setArea] = useState("");
   const [qno, setQno] = useState("");
@@ -219,6 +274,10 @@ export default function AdminQuartersSearch() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [found, setFound] = useState(null); // { label, buildings }
+  const categoryRequestRef = useRef(0);
+  const areaRequestRef = useRef(0);
+  const numberRequestRef = useRef(0);
+  const numberOptionsCacheRef = useRef(readSearchNumbersCache());
 
   // Clicks and scrolls on the search box must not move the map
   useEffect(() => {
@@ -228,19 +287,116 @@ export default function AdminQuartersSearch() {
     L.DomEvent.disableScrollPropagation(el);
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    const warmCategoryAndAreaLists = async () => {
+      let categoryList = preloadedListsRef.current.categories;
+      if (!Array.isArray(categoryList)) {
+        try {
+          const response = await getQuarterCategories();
+          categoryList = response.categories || [];
+          if (!cancelled) {
+            preloadedListsRef.current.categories = categoryList;
+            setCategories(categoryList);
+            setLoadingCategories(false);
+          }
+        } catch {
+          if (!cancelled) setLoadingCategories(false);
+          categoryList = [];
+        }
+      }
+
+      let areaList = preloadedListsRef.current.areas;
+      if (!Array.isArray(areaList)) {
+        try {
+          const response = await getQuarterAreas();
+          areaList = response.areas || [];
+          if (!cancelled) {
+            preloadedListsRef.current.areas = areaList;
+            setAreas(areaList);
+            setLoadingAreas(false);
+          }
+        } catch {
+          if (!cancelled) setLoadingAreas(false);
+          areaList = [];
+        }
+      }
+
+      await Promise.all(
+        categoryList.map(async (categoryName) => {
+          if (Array.isArray(preloadedListsRef.current.areasByCategory[categoryName])) {
+            return;
+          }
+          try {
+            const response = await getQuarterAreas(categoryName);
+            const list = response.areas || [];
+            if (!cancelled) {
+              preloadedListsRef.current.areasByCategory[categoryName] = list;
+            }
+          } catch {}
+        })
+      );
+
+      if (!cancelled) {
+        writeSearchOptionsCache(
+          preloadedListsRef.current.categories || categoryList,
+          preloadedListsRef.current.areas || areaList,
+          preloadedListsRef.current.areasByCategory
+        );
+      }
+    };
+
+    warmCategoryAndAreaLists();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // When the card opens: load the lists (once). Dropdowns stay closed until clicked.
   useEffect(() => {
     if (!open) setActiveDropdown(null);
     if (!open) return;
-    if (categories.length === 0) {
+    if (categories.length === 0 && preloadedListsRef.current.categories === null) {
+      const requestId = ++categoryRequestRef.current;
+      setLoadingCategories(true);
       getQuarterCategories()
-        .then((r) => setCategories(r.categories || []))
-        .catch(() => setMsg("Could not load the list"));
+        .then((r) => {
+          if (categoryRequestRef.current === requestId) {
+            setCategories(r.categories || []);
+          }
+        })
+        .catch(() => {
+          if (categoryRequestRef.current === requestId) {
+            setCategories([]);
+          }
+        })
+        .finally(() => {
+          if (categoryRequestRef.current === requestId) {
+            setLoadingCategories(false);
+          }
+        });
     }
-    if (areas.length === 0 && !category) {
+    if (areas.length === 0 && !category && preloadedListsRef.current.areas === null) {
+      const requestId = ++areaRequestRef.current;
+      setLoadingAreas(true);
       getQuarterAreas()
-        .then((r) => setAreas(r.areas || []))
-        .catch(() => setMsg("Could not load the list"));
+        .then((r) => {
+          if (areaRequestRef.current === requestId) {
+            setAreas(r.areas || []);
+          }
+        })
+        .catch(() => {
+          if (areaRequestRef.current === requestId) {
+            setAreas([]);
+          }
+        })
+        .finally(() => {
+          if (areaRequestRef.current === requestId) {
+            setLoadingAreas(false);
+          }
+        });
     }
   }, [open, categories.length, areas.length, category]);
 
@@ -264,22 +420,68 @@ export default function AdminQuartersSearch() {
   const onCategory = (v) => {
     setCategory(v);
     setMsg("");
+    ++numberRequestRef.current;
+    setLoadingNumbers(false);
+    const requestId = ++areaRequestRef.current;
+
+    const cachedAreas = preloadedListsRef.current.areasByCategory[v];
+    if (Array.isArray(cachedAreas)) {
+      setAreas(cachedAreas);
+      setLoadingAreas(false);
+    } else {
+      setLoadingAreas(true);
+    }
+
     getQuarterAreas(v)
       .then((r) => {
         const list = r.areas || [];
+        if (areaRequestRef.current !== requestId) return;
+        preloadedListsRef.current.areasByCategory[v] = list;
         setAreas(list);
+        writeSearchOptionsCache(
+          preloadedListsRef.current.categories || categories,
+          preloadedListsRef.current.areas || areas,
+          preloadedListsRef.current.areasByCategory
+        );
         if (area && !list.includes(area)) {
           setArea("");
           setQno("");
           setNumbers([]);
         } else if (area) {
           setQno("");
-          getQuarterNumbers(area, v)
-            .then((n) => setNumbers((n.numbers || []).slice().sort(byNumber)))
-            .catch(() => setMsg("Could not load the list"));
+          const numberRequestId = ++numberRequestRef.current;
+          const numberKey = `${v}::${area}`;
+          const cachedNumbers = numberOptionsCacheRef.current[numberKey];
+          if (Array.isArray(cachedNumbers)) {
+            setNumbers(cachedNumbers);
+            setLoadingNumbers(false);
+          } else {
+            setLoadingNumbers(true);
+            setNumbers([]);
+            getQuarterNumbers(area, v)
+              .then((n) => {
+                if (numberRequestRef.current === numberRequestId) {
+                  const list = (n.numbers || []).slice().sort(byNumber);
+                  numberOptionsCacheRef.current[numberKey] = list;
+                  writeSearchNumbersCache(numberOptionsCacheRef.current);
+                  setNumbers(list);
+                }
+              })
+              .catch(() => {
+                if (numberRequestRef.current === numberRequestId) setNumbers([]);
+              })
+              .finally(() => {
+                if (numberRequestRef.current === numberRequestId) setLoadingNumbers(false);
+              });
+          }
         }
       })
-      .catch(() => setMsg("Could not load the list"));
+      .catch(() => {
+        if (areaRequestRef.current === requestId) setAreas([]);
+      })
+      .finally(() => {
+        if (areaRequestRef.current === requestId) setLoadingAreas(false);
+      });
   };
 
   const onArea = (v) => {
@@ -288,9 +490,33 @@ export default function AdminQuartersSearch() {
     setNumbers([]);
     setMsg("");
     if (v) {
-      getQuarterNumbers(v, category)
-        .then((r) => setNumbers((r.numbers || []).slice().sort(byNumber)))
-        .catch(() => setMsg("Could not load the list"));
+      const requestId = ++numberRequestRef.current;
+      const numberKey = `${category}::${v}`;
+      const cachedNumbers = numberOptionsCacheRef.current[numberKey];
+      if (Array.isArray(cachedNumbers)) {
+        setNumbers(cachedNumbers);
+        setLoadingNumbers(false);
+      } else {
+        setLoadingNumbers(true);
+        getQuarterNumbers(v, category)
+          .then((r) => {
+            if (numberRequestRef.current === requestId) {
+              const list = (r.numbers || []).slice().sort(byNumber);
+              numberOptionsCacheRef.current[numberKey] = list;
+              writeSearchNumbersCache(numberOptionsCacheRef.current);
+              setNumbers(list);
+            }
+          })
+          .catch(() => {
+            if (numberRequestRef.current === requestId) setNumbers([]);
+          })
+          .finally(() => {
+            if (numberRequestRef.current === requestId) setLoadingNumbers(false);
+          });
+      }
+    } else {
+      ++numberRequestRef.current;
+      setLoadingNumbers(false);
     }
   };
 
@@ -413,6 +639,7 @@ export default function AdminQuartersSearch() {
               placeholder="Quarter type"
               value={category}
               options={categories}
+              loading={loadingCategories}
               onChange={onCategory}
             />
 
@@ -424,6 +651,7 @@ export default function AdminQuartersSearch() {
               placeholder="Area type"
               value={area}
               options={areas}
+              loading={loadingAreas}
               onChange={onArea}
             />
 
@@ -435,6 +663,7 @@ export default function AdminQuartersSearch() {
               placeholder="Quarter no"
               value={qno}
               options={numbers}
+              loading={loadingNumbers}
               disabled={!area || !!status}
               onChange={(value) => { setQno(value); setMsg(""); }}
             />

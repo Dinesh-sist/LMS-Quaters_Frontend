@@ -46,11 +46,16 @@ The WMS endpoint should return XML capabilities:
 http://localhost/lms?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetCapabilities
 ```
 
-Then check that `D:\NTCPWC-GIS-App\lms\tiles\quarters\GM21` exists and contains PNGs. If the cache is empty, seed it after MapServer responds successfully:
+Then check that `D:\NTCPWC-GIS-App\lms\tiles\quarters\GM21` exists and contains PNGs.
+
+Quarter status changes refresh affected MapCache tiles automatically through the SQL Server trigger and backend worker. Install the trigger once:
 
 ```powershell
-Set-Location D:\NTCPWC-GIS-App\lms\LMS-Quaters_Frontend\mapserver
-.\refresh_tiles.bat
+Set-Location D:\NTCPWC-GIS-App\lms\LMS-Quarters_Backend
+npm run install:quarter-trigger
+npm start
 ```
+
+The backend worker reads pending changes from `LMS_TileRefreshOutbox` and reseeds only affected buildings. Do not start a separate tile-watcher process.
 
 Once the cache is on the backend host, requests to `/map-tiles/<z>/<y>/<x>.png` should return status 200 with PNG image responses. For example, open the admin map and check `map-tiles` requests in the browser Network panel. If they return 404, check that the requested PNG exists under `MAP_TILES_DIR` using the MapCache directory layout, and confirm the backend process can read it.
