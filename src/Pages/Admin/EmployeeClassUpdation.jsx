@@ -134,6 +134,23 @@ function normalizeEmployeesResponse(payload) {
   return [];
 }
 
+// Superannuation: last day of the month in which the employee turns 60.
+// Born on the 1st: last day of the previous month.
+function getSuperannuationDate(dob) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dob || ""));
+  if (!match) return "";
+  const [, y, m, d] = match.map(Number);
+  const last = new Date(Date.UTC(y + 60, d === 1 ? m - 1 : m, 0));
+  return last.toISOString().slice(0, 10);
+}
+
+// Retired from the retirement date onwards (today counts).
+function isRetired(retirementDate) {
+  if (!retirementDate) return false;
+  const today = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local time
+  return String(retirementDate).slice(0, 10) <= today;
+}
+
 // ─── Class Badge (table cell) ─────────────────────────────────────────────────
 
 function ClassBadgeRenderer({ value }) {
@@ -157,8 +174,9 @@ function makeActionRenderer(onPromote, onDemote, busyEmpId) {
     if (!data) return null;
     const rank = CLASS_RANK[data.currentClass];
     const isBusy = busyEmpId === data.empId;
-    const canPromote = rank > 1 && !isBusy;
-    const canDemote = rank < 5 && !isBusy;
+    const retired = isRetired(data.retirementDate);
+    const canPromote = rank > 1 && !isBusy && !retired;
+    const canDemote = rank < 5 && !isBusy && !retired;
 
     const baseBtn = {
       display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 4,
@@ -179,7 +197,7 @@ function makeActionRenderer(onPromote, onDemote, busyEmpId) {
             cursor: canPromote ? "pointer" : "not-allowed",
           }}
           disabled={!canPromote}
-          title={canPromote ? `Promote ${data.empName}` : "Already at highest class"}
+          title={retired ? "Employee has retired" : canPromote ? `Promote ${data.empName}` : "Already at highest class"}
           onClick={() => canPromote && onPromote(data)}
           onMouseEnter={(e) => canPromote && (e.currentTarget.style.opacity = "0.75")}
           onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}
@@ -199,7 +217,7 @@ function makeActionRenderer(onPromote, onDemote, busyEmpId) {
             cursor: canDemote ? "pointer" : "not-allowed",
           }}
           disabled={!canDemote}
-          title={canDemote ? `Demote ${data.empName}` : "Already at lowest class"}
+          title={retired ? "Employee has retired" : canDemote ? `Demote ${data.empName}` : "Already at lowest class"}
           onClick={() => canDemote && onDemote(data)}
           onMouseEnter={(e) => canDemote && (e.currentTarget.style.opacity = "0.75")}
           onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}
@@ -512,20 +530,17 @@ function DebarModal({ employee, onClose, onConfirm, onWarning, submitting }) {
     }
   };
 
-  const handleSave = () => {
-    if (!fromDate || !toDate) {
-      const msg = "Please select both From Date and To Date.";
-      setError(msg);
-      onWarning?.(msg, "Missing Date Range");
+    const handleSave = () => {
+    if (!date) {
+      setError("Please select the retirement date.");
       return;
     }
-    if (new Date(fromDate) > new Date(toDate)) {
-      const msg = "To Date must be a future date after From Date.";
-      setError(msg);
-      onWarning?.(msg, "Invalid Date Range");
-      return;
-    }
-    onConfirm(employee, fromDate, toDate, false);
+    const ok = window.confirm(
+      `Retire ${employee.empName} (ID: ${employee.empId}) on ${formatDate(date)}?\n` +
+      "Once the date is reached, this cannot be undone from this screen."
+    );
+    if (!ok) return;
+    onConfirm(employee, date);
   };
 
   const handleCancelDebar = () => {
@@ -693,6 +708,77 @@ function DebarModal({ employee, onClose, onConfirm, onWarning, submitting }) {
   );
 }
 
+// ─── Retire Modal ─────────────────────────────────────────────────────────────
+
+function RetireModal({ employee, onClose, onConfirm, submitting }) {
+  const saved = employee.retirementDate || "";
+  const suggested = getSuperannuationDate(employee.dob || employee.dateOfBirth);
+  const [date, setDate] = useState(saved || suggested);
+  const [error, setError] = useState("");
+
+  const handleSave = () => {
+    if (!date) {
+      setError("Please select the retirement date.");
+      return;
+    }
+    onConfirm(employee, date);
+  };
+
+  return (
+    <>
+      <div className="fixed inset-0 z-40 backdrop-blur-sm bg-slate-900/40" onClick={!submitting ? onClose : undefined} />
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-3xl bg-white border border-slate-200 shadow-[0_32px_64px_rgba(15,23,42,0.22)] overflow-hidden">
+          <div className="flex items-center justify-between px-6 py-4 border-b border-amber-100 bg-amber-50">
+            <h3 className="text-base font-bold text-slate-900">Employee Retirement</h3>
+            <button type="button" onClick={onClose} disabled={submitting}
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 cursor-pointer disabled:opacity-40">
+              <X size={15} />
+            </button>
+          </div>
+
+          <div className="p-6 space-y-4">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+              <p className="text-[14px] font-bold text-slate-900">{employee.empName}</p>
+              <p className="mt-1 text-[12px] font-semibold text-slate-500">
+                ID {employee.empId} · DOB {formatDate(employee.dob || employee.dateOfBirth)} · {employee.department || "—"}
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label className="text-[11px] font-bold text-slate-600">Retirement Date</label>
+              <input
+                type="date"
+                value={date}
+                disabled={submitting}
+                onChange={(e) => { setDate(e.target.value); setError(""); }}
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-800 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
+              />
+              {suggested && (
+                <p className="text-[11px] text-slate-400">Superannuation date at age 60: {formatDate(suggested)}</p>
+              )}
+            </div>
+
+            {error && <p className="text-[12px] font-semibold text-rose-600">{error}</p>}
+          </div>
+
+          <div className="flex items-center justify-end gap-3 border-t border-slate-100 bg-slate-50 px-6 py-4">
+            <button type="button" onClick={onClose} disabled={submitting}
+              className="px-5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-[13px] font-semibold cursor-pointer disabled:opacity-50">
+              Close
+            </button>
+            <button type="button" onClick={handleSave} disabled={submitting}
+              className="flex items-center gap-2 px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[13px] font-bold cursor-pointer disabled:opacity-60">
+              {submitting && <Loader2 size={14} className="animate-spin" />}
+              {submitting ? "Saving…" : "Confirm Retirement"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function EmployeeClassUpdation() {
@@ -702,6 +788,8 @@ export default function EmployeeClassUpdation() {
   const [selectedClass, setSelectedClass] = useState("");
   const [modal, setModal] = useState({ open: false, employee: null, mode: null });
   const [debarModal, setDebarModal] = useState({ open: false, employee: null });
+  const [retireEmployee, setRetireEmployee] = useState(null);
+  const [retireSubmitting, setRetireSubmitting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [debarSubmitting, setDebarSubmitting] = useState(false);
   const [busyEmpId, setBusyEmpId] = useState(null);
@@ -857,6 +945,36 @@ export default function EmployeeClassUpdation() {
     }
   };
 
+  const handleRetireConfirm = async (emp, retirementDate) => {
+    setRetireSubmitting(true);
+    try {
+      await request("/api/employeeupdation/employee-classes/retire", {
+        method: "POST",
+        body: { empId: emp.empId, retirementDate },
+        auth: true,
+      });
+      setEmployees((prev) =>
+        prev.map((e) => (e.empId === emp.empId ? { ...e, retirementDate } : e))
+      );
+      setRetireEmployee(null);
+      setPopup({
+        open: true,
+        variant: "success",
+        title: "Retirement Saved",
+        message: `${emp.empName} (ID: ${emp.empId}): retirement date ${formatDate(retirementDate)}.`,
+      });
+    } catch (err) {
+      setPopup({
+        open: true,
+        variant: "error",
+        title: "Retirement Update Failed",
+        message: err?.message || "Failed to update retirement.",
+      });
+    } finally {
+      setRetireSubmitting(false);
+    }
+  };
+
   const ActionRenderer = useCallback(
     makeActionRenderer(openPromote, openDemote, busyEmpId),
     [openPromote, openDemote, busyEmpId]
@@ -918,6 +1036,31 @@ export default function EmployeeClassUpdation() {
       render: (_, row) => <ActionRenderer data={row} />,
     },
     {
+      key: "retire", header: "Retirement", field: "retire",
+      sortable: false, filterable: false, width: 150, minWidth: 150, flex: 0,
+      render: (_, row) => {
+        const date = row?.retirementDate;
+        const label = !date ? "Retire" : isRetired(date) ? "Retired" : "Retiring";
+        return (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "100%", height: "100%" }}>
+            <button
+              type="button"
+              onClick={() => setRetireEmployee(row)}
+              disabled={isRetired(date)}
+              title={date ? `Retirement date: ${formatDate(date)}` : `Retire ${row?.empName}`}
+              className={`inline-flex items-center justify-center rounded-lg px-3 py-1 text-[11px] font-bold border cursor-pointer disabled:cursor-default transition-colors ${
+                date
+                  ? "bg-amber-600 text-white border-amber-600 hover:bg-amber-700"
+                  : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
+              }`}
+            >
+              {label}
+            </button>
+          </div>
+        );
+      },
+    },
+    {
       key: "debarred", header: "Debar Action", field: "debarred",
       sortable: false, filterable: false, width: 140, minWidth: 140, flex: 0,
       render: (_, row) => {
@@ -927,7 +1070,8 @@ export default function EmployeeClassUpdation() {
             <button
               type="button"
               onClick={() => openDebar(row)}
-              className={`inline-flex items-center justify-center rounded-lg px-3 py-1 text-[11px] font-bold transition-colors cursor-pointer border ${
+              disabled={isRetired(row?.retirementDate)}
+              className={`disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center rounded-lg px-3 py-1 text-[11px] font-bold transition-colors cursor-pointer border ${
                 isDebarred
                   ? "bg-rose-600 text-white border-rose-600 hover:bg-rose-700 shadow-xs"
                   : "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100 hover:border-rose-300"
@@ -939,6 +1083,7 @@ export default function EmployeeClassUpdation() {
         );
       },
     },
+    
   ];
 
   return (
@@ -1119,6 +1264,16 @@ export default function EmployeeClassUpdation() {
         />
       )}
 
+      {/* ── Retire Modal ── */}
+      {retireEmployee && (
+        <RetireModal
+          employee={retireEmployee}
+          onClose={() => !retireSubmitting && setRetireEmployee(null)}
+          onConfirm={handleRetireConfirm}
+          submitting={retireSubmitting}
+        />
+      )}
+
       {/* ── Popup ── */}
       <Popup
         open={popup.open}
@@ -1131,5 +1286,3 @@ export default function EmployeeClassUpdation() {
     </AdminLayout>
   );
 }
-
-
